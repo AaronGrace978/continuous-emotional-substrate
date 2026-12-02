@@ -1,5 +1,6 @@
 # 🧠 ChronoSoul: Continuous Emotional & Memory Substrate
 <img width="1024" height="576" alt="image" src="https://github.com/user-attachments/assets/81799bf9-4904-4745-99b2-388cc729a569" />
+<img width="199" height="20" alt="image" src="https://github.com/user-attachments/assets/e30d2abf-7b3b-4ae6-837e-401a34260106" />
 > An autonomous, persistent background consciousness loop for Large Language Models.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
