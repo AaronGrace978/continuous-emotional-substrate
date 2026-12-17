@@ -434,7 +434,7 @@ main {
   color: var(--faint);
 }
 
-.line p { margin: 0; }
+.line p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .line-user p {
   max-width: 48ch;

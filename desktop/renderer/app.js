@@ -49,6 +49,12 @@ function paintAffect(affect, mood) {
   }
 }
 
+function canSend() {
+  // The local sequence route is available even while a voice is loading.
+  return modelReady || /^(?:list sequence checks|recall check #|test next\s*:)/i.test(input.value.trim()) ||
+    /\b(?:[ab]|sequence|series)\s*(?:\(n\))?\s*[:=]|\b(?:recall|recheck|revisit|verify|show|retrieve|check again)\b.*\b(?:sequences?|series|phenomena|pair|a and b)\b/i.test(input.value);
+}
+
 function paintModel(model) {
   if (!model) return;
   modelStatus = model.status || "booting";
@@ -60,11 +66,11 @@ function paintModel(model) {
   orb.classList.toggle("waking", modelStatus !== "ready");
   orb.classList.toggle("failed", modelStatus === "error");
   if (!generating) {
-    input.disabled = !modelReady;
-    sendBtn.disabled = !modelReady;
+    input.disabled = false;
+    sendBtn.disabled = !canSend();
     if (modelReady) input.placeholder = "Say something. I have been here the whole time.";
-    else if (modelStatus === "error") input.placeholder = "The voice did not wake.";
-    else input.placeholder = "Weights are still settling…";
+    else if (modelStatus === "error") input.placeholder = "Voice unavailable. Try Sequence: 1, 4, 9, 16, 25";
+    else input.placeholder = "Voice loading. Try Sequence: 1, 4, 9, 16, 25";
   }
   const plate = document.getElementById("plateAdapter");
   if (model.provider && model.provider !== "local") {
@@ -259,7 +265,7 @@ async function speak() {
     showVeil("Kindling", "The runtime is not open yet.");
     return;
   }
-  if (!modelReady) return;
+  if (!canSend()) return;
   generating = true;
   input.value = "";
   input.style.height = "auto";
@@ -325,8 +331,8 @@ async function speak() {
     generating = false;
     sendBtn.dataset.mode = "";
     sendBtn.textContent = "Speak";
-    input.disabled = !modelReady;
-    sendBtn.disabled = !modelReady;
+    input.disabled = false;
+    sendBtn.disabled = !canSend();
     input.focus();
   }
 }
@@ -352,6 +358,7 @@ input.addEventListener("keydown", (event) => {
 });
 
 input.addEventListener("input", () => {
+  if (!generating) sendBtn.disabled = !canSend();
   input.style.height = "auto";
   input.style.height = Math.min(140, input.scrollHeight) + "px";
 });

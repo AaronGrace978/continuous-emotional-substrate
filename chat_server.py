@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from sequence_chat import sequence_reply  # noqa: E402
 from sequence_lab import compare  # noqa: E402
 from substrate import ContinuousSubstrate, KIND_SYSTEM  # noqa: E402
 from model_bridge import MemoryPacker, SubstratePromptComposer, TokenCounter  # noqa: E402
@@ -520,7 +521,23 @@ class Mind:
         if not isinstance(message, str) or not message.strip():
             yield {"type": "error", "message": "Say a little more than silence."}
             return
-        message = message.strip()[:4000]
+        if len(message.strip()) > 4000:
+            yield {"type": "error", "message": "Please limit the message to 4,000 characters."}
+            return
+        message = message.strip()
+        # Resolve before provider readiness, generation, or prose cleanup. The
+        # numeric evidence is stored separately from biographical consolidation.
+        local = sequence_reply(message, self.engine.store, self.transcript)
+        if local is not None:
+            self._feel(message)
+            self._remember("user", message)
+            self._remember("assistant", local)
+            self.engine.dormant_for = 0.0
+            self.save_all()
+            yield {"type": "token", "text": local}
+            yield {"type": "done", "reply": local, "affect": asdict(self.engine.affect),
+                   "mood": describe(self.engine.affect), "source": "sequence_lab"}
+            return
         if self.voice.uses_remote():
             self.voice.annotate(self.model_info)
         if self.model_info.get("status") != "ready":

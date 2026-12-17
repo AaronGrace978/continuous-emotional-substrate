@@ -16,13 +16,18 @@ def parse_series(text: str):
     return [Fraction(x) for x in values]
 
 
-def fit(train):
-    """Choose the simplest matching rule using only the training prefix."""
+def coefficients(train):
+    """Coefficients of the interpolating polynomial through the first three points."""
     start = train[0]
     delta = train[1] - start
     second = train[2] - 2 * train[1] + start
     a = second / 2
-    b = delta - a
+    return a, delta - a, start
+
+
+def fit(train):
+    """Bounded search. Stop at the first rule matching every training point."""
+    a, b, start = coefficients(train)
 
     def polynomial(n):
         return a * n * n + b * n + start
@@ -61,8 +66,9 @@ def experiment(text):
     family, formula, predict = rule
     expected = predict(len(series) - 1)
     passed = expected == series[-1]
+    forecast = [decimal(predict(len(series) + i)) for i in range(3)] if passed else []
     return dict(family=family, formula=formula, passed=passed, expected=decimal(expected),
-                actual=decimal(series[-1]), next=decimal(predict(len(series))) if passed else None)
+                actual=decimal(series[-1]), next=forecast[0] if passed else None, forecast=forecast)
 
 
 def compare(first, second):

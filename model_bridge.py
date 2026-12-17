@@ -13,6 +13,7 @@ import re
 import math
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence
+from sequence_chat import sequence_reply
 from substrate import AffectiveState, MemoryEnclave
 from providers import ProviderSettings, settings_from_env
 
@@ -179,6 +180,9 @@ class LLMBridge:
         self.active_provider = self.settings.spec().id if self.settings.uses_remote() else "simulated"
 
     def generate_response(self, system_prompt: str, user_message: str, affect: AffectiveState) -> str:
+        local = sequence_reply(user_message)
+        if local is not None:
+            return local
         if self.active_provider == "simulated":
             return self._simulate_conscious_reply(user_message, affect)
         try:

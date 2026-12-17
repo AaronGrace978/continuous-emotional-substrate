@@ -4,7 +4,45 @@
 
 **ChronoSoul** is a desktop AI companion with persistent memory and a simulated emotional state. While the app is open, a background loop updates mood, revisits memories and tests word associations between messages. Switching voice providers keeps the same local history.
 
-[Try Patterns](#patterns-on-desktop) · [Run on Windows](#run-the-desktop-chamber-windows) · [Explore the architecture](#core-architecture) · [Open the training notebook in Colab](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
+[Check a sequence in chat](#verified-sequences-in-chat) · [Try Patterns](#patterns-on-desktop) · [Run on Windows](#run-the-desktop-chamber-windows) · [Explore the architecture](#core-architecture) · [Open the training notebook in Colab](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
+
+## Architecture and recognition
+
+Aaron Grace designed ChronoSoul around continuity across conversations and voice changes. The [XERJ Corpus Hub contributor page](https://hub.xerj.org/contributors/AaronGrace978) highlights [the tiered memory implementation](https://github.com/AaronGrace978/continuous-emotional-substrate/commit/516a0c4cd4686b273418a59098587d380f893826) as a reference for coding agents. It combines SQLite hot and cold storage with MiniLM semantic recall.
+
+The substrate owns memory, emotional state and background activity. The selected model provides a conversational voice. New reasoning tools can operate independently and keep their evidence separate from personal facts.
+
+## Verified sequences in chat
+
+Paste this into the **desktop chat**. You can run the check while a voice is loading or with a simulated voice.
+
+```text
+Phenomenon A: 1, 2, 5, 10, 17, 26
+Phenomenon B: 4, 7, 16, 31, 52, 79
+Find the transformation, invariants, continuous path and next three observations.
+```
+
+Starting at zero, the two fitted rules are $A(n)=n^2+1$ and $B(n)=3n^2+4$. The increment in A is $2n+1$, so $A(n+1)=A(n)+2n+1$. The mapping $B=3A+1$ matches every supplied pair. The path $C(n,\lambda)=(1+2\lambda)n^2+1+3\lambda$ goes from A to B as $\lambda$ goes from zero to one.
+
+| Series | Held-out observation | Next three values under the fitted rule |
+| --- | --- | --- |
+| A | 26 | 37, 50, 65 |
+| B | 79 | 112, 151, 196 |
+
+Use `Sequence:` for one series or `A:` and `B:` for two. Enter 5–64 equally spaced observations per series. The local checker tries constant, linear, quadratic and geometric rules with exact arithmetic. It fits the prefix, checks the last point, then tests an affine map on aligned pairs. With SymPy installed, it also reconstructs polynomial rules independently and checks both endpoints of the interpolation. A failed holdout blocks the joint forecast and leaves the saved results unchanged. Other math questions can still go to the selected model.
+
+### Test and revisit a result
+
+| Send in desktop chat | What happens |
+| --- | --- |
+| `Recheck both sequences` | Recompute from the latest labelled observations in your visible chat, even if an earlier model response was wrong. |
+| `Test next: 37, 111` | For the example above, flag the mismatch with the predicted 112. |
+| `Test next: 37, 112` | Confirm the next pair and save the extended series. The command uses the latest saved check and accepts up to 64 total observations per series. |
+| `List sequence checks` | Show the 16 most recently saved distinct checks and their local numbers. |
+| `Recall sequence #1` | Recompute from the observations stored under that number. |
+| `Recall the last sequence comparison` | Recompute the most recently saved check. |
+
+The desktop app keeps the inputs and report in a separate section of its existing SQLite database. Closing the journal clears the visible conversation and leaves these checks available. The checker runs locally without calling a model. Chat messages remain in the transcript and can appear in later provider context. Use the **Patterns** panel for a one-off comparison that stays out of the journal.
 
 ## Patterns on desktop
 
@@ -176,6 +214,7 @@ flowchart TD
 - `chat_server.py`: Local server for the desktop chamber. Runs the substrate, loads Local PEMS models (`1.5B`–`14B`) with mood steering, or streams from any configured provider.
 - `providers.py`: Multi-model provider catalog, local settings persistence (`chronosoul_providers.json`), and streaming clients for OpenAI-compatible APIs, Anthropic Messages, and Ollama / Ollama Cloud.
 - `PEMS/`: The bundled LoRA adapter for `Qwen/Qwen2.5-1.5B-Instruct` (additional `PEMS-<model>` folders are auto-detected).
+- [sequence_chat.py](sequence_chat.py) routes labelled sequences, verifies mappings and replays stored evidence.
 - [sequence_lab.py](sequence_lab.py) compares numeric rules using exact fractions and a held-out observation.
 - [patterns.py](patterns.py) tracks word pairs, checks future messages and persists results.
 - `substrate.py`: Core continuous daemon, affect models, memory enclaves, hybrid recall, and background consolidation.
