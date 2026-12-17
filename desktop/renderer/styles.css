@@ -148,7 +148,7 @@ button, textarea { font: inherit; color: inherit; }
   app-region: no-drag;
 }
 
-#settingsBtn {
+#patternsBtn, #settingsBtn {
   height: 28px;
   border: 1px solid rgba(230, 176, 137, 0.32);
   background: transparent;
@@ -161,7 +161,7 @@ button, textarea { font: inherit; color: inherit; }
   cursor: pointer;
 }
 
-#settingsBtn:hover,
+#patternsBtn:hover, #settingsBtn:hover,
 #settingsBtn[aria-expanded="true"] {
   color: var(--ink);
   border-color: var(--copper);
@@ -695,7 +695,7 @@ textarea {
   font-size: 28px;
 }
 
-#settingsClose {
+#patternsClose, #settingsClose {
   width: 32px;
   height: 32px;
   border: 0;
@@ -706,7 +706,7 @@ textarea {
   font-size: 20px;
 }
 
-#settingsClose:hover { background: rgba(255, 255, 255, 0.06); color: var(--ink); }
+#patternsClose:hover, #settingsClose:hover { background: rgba(255, 255, 255, 0.06); color: var(--ink); }
 
 .settings-lead {
   margin: 0;
@@ -714,6 +714,26 @@ textarea {
   font-size: 14px;
   line-height: 1.45;
 }
+
+#comparison { white-space: pre-line; overflow-wrap: anywhere; }
+#comparison:empty { display: none; }
+#patterns input { width: 100%; min-width: 0; box-sizing: border-box; }
+#patterns { width: min(600px, calc(100vw - 32px)); }
+#patterns form { padding: 24px; overflow-y: auto; }
+#patterns .kicker { margin: 0; }
+#patterns .prediction {
+  border-left: 2px solid var(--copper);
+  background: rgba(230, 176, 137, 0.06);
+  padding: 16px;
+  margin: 6px 0;
+}
+#patternQuestion {
+  font: 500 21px/1.25 Fraunces, Georgia, serif;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+#patternScore { color: var(--copper-2); }
+#patternLast { overflow-wrap: anywhere; }
 
 .provider-grid {
   display: grid;
@@ -815,7 +835,7 @@ textarea {
   gap: 12px;
 }
 
-#settingsSave {
+#compareBtn, #settingsSave {
   border: 0;
   border-radius: 999px;
   background: var(--copper);
@@ -828,7 +848,7 @@ textarea {
   cursor: pointer;
 }
 
-#settingsSave:hover { background: #f0c4a4; }
+#compareBtn:hover, #settingsSave:hover { background: #f0c4a4; }
 #settingsSave:disabled { opacity: 0.45; cursor: default; }
 
 @media (max-width: 640px) {

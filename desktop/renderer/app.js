@@ -139,7 +139,73 @@ function addLine(role, text) {
   return p;
 }
 
+const patternsDialog = document.getElementById("patterns");
+document.getElementById("patternsBtn").addEventListener("click", () => patternsDialog.showModal());
+
+const seriesA = document.getElementById("seriesA");
+const seriesB = document.getElementById("seriesB");
+const comparison = document.getElementById("comparison");
+const compareBtn = document.getElementById("compareBtn");
+
+function trialLine(trial, index) {
+  const label = index === 0 ? "A" : "B";
+  if (!trial.family) return label + " · No exact constant, linear, quadratic or geometric fit.";
+  const rule = label + "(n) = " + trial.formula;
+  return trial.passed
+    ? rule + " · Matched " + trial.actual + " · Next " + trial.next
+    : rule + " · Predicted " + trial.expected + ", observed " + trial.actual + ".";
+}
+
+async function compareSeries() {
+  if (compareBtn.disabled) return;
+  compareBtn.disabled = true;
+  const first = seriesA.value;
+  const second = seriesB.value;
+  try {
+    const res = await fetch(api + "/patterns/compare", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ first, second })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Comparison failed.");
+    const title = data.shared ? "Shared pattern · " + data.shared : "No shared rule family verified.";
+    comparison.textContent = [title, ...data.trials.map(trialLine)].join("\n");
+  } catch (err) {
+    comparison.textContent = err.message;
+  } finally {
+    if (first !== seriesA.value || second !== seriesB.value) comparison.textContent = "";
+    compareBtn.disabled = false;
+  }
+}
+compareBtn.addEventListener("click", compareSeries);
+for (const field of [seriesA, seriesB]) {
+  field.addEventListener("input", () => { comparison.textContent = ""; });
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      compareSeries();
+    }
+  });
+}
+
+function paintPatterns({ pending, last, hits = 0, misses = 0 } = {}) {
+  document.getElementById("patternQuestion").textContent = pending
+    ? `Next time you mention “${pending.cue}”, will “${pending.target}” come up too?`
+    : "Waiting for a repeated connection";
+  document.getElementById("patternEvidence").textContent = pending
+    ? `Together in ${pending.together} of ${pending.cues} messages mentioning “${pending.cue}”. ` +
+      `“${pending.target}” appeared in ${pending.targets} of ${pending.sample} overall. ` +
+      `Expires after ${pending.remaining} more ${pending.remaining === 1 ? "message" : "messages"}.`
+    : "During quiet moments, ChronoSoul looks for words that appear together unusually often in your last 64 messages.";
+  document.getElementById("patternScore").textContent =
+    `${hits} ${hits === 1 ? "hit" : "hits"}  ·  ${misses} ${misses === 1 ? "miss" : "misses"}`;
+  document.getElementById("patternLast").textContent = last
+    ? `Last check · “${last.cue}” → “${last.target}” · ${last.outcome}`
+    : "No predictions checked yet.";
+}
+
 function applyState(state) {
+  paintPatterns(state.patterns);
   paintAffect(state.affect, state.mood);
   paintModel(state.model);
   renderMemories(state.memories || []);

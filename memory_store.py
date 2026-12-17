@@ -239,6 +239,7 @@ CREATE TABLE IF NOT EXISTS memories(
     kind TEXT, tags TEXT, tier TEXT, consolidated INTEGER,
     embed_model TEXT, embedding BLOB);
 CREATE INDEX IF NOT EXISTS idx_mem_tier ON memories(tier, created_at);
+CREATE INDEX IF NOT EXISTS idx_mem_kind_time ON memories(kind, created_at);
 CREATE TABLE IF NOT EXISTS facts(
     id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT UNIQUE, created_at REAL,
     source_ids TEXT, entities TEXT, embed_model TEXT, embedding BLOB);
@@ -366,11 +367,19 @@ class MemoryStore:
         return ids, np.concatenate(sims), np.array(meta, dtype=np.float64), kinds
 
     # ---- consolidation bookkeeping
+    def recent_user_messages(self, limit: int) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, content FROM memories WHERE kind='user_input' "
+                "ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,),
+            ).fetchall()
+        return [dict(row) for row in reversed(rows)]
+
     def pending_consolidation(self, limit: int) -> List[Dict[str, Any]]:
         with self._lock:
             rows = self._db.execute(
                 "SELECT id, content, created_at FROM memories WHERE consolidated=0 AND kind='user_input' "
-                "ORDER BY created_at LIMIT ?", (limit,),
+                "ORDER BY created_at, rowid LIMIT ?", (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -387,11 +396,14 @@ class MemoryStore:
 
     # ---- facts
     def add_fact(self, content: str, vec: np.ndarray, embed_model: str,
-                 source_ids: List[str], entities: List[str], now: float) -> bool:
+                 source_ids: List[str], entities: List[str], now: float, refresh: bool = False) -> bool:
         with self._lock:
+            # A return to a previous value (A -> B -> A) must advance its timestamp.
+            conflict = ("DO UPDATE SET created_at=excluded.created_at, source_ids=excluded.source_ids"
+                        if refresh else "DO NOTHING")
             cur = self._db.execute(
-                "INSERT OR IGNORE INTO facts(content, created_at, source_ids, entities, embed_model, embedding) "
-                "VALUES (?,?,?,?,?,?)",
+                "INSERT INTO facts(content, created_at, source_ids, entities, embed_model, embedding) "
+                "VALUES (?,?,?,?,?,?) ON CONFLICT(content) " + conflict,
                 (content, now, json.dumps(source_ids), json.dumps(entities), embed_model, _blob(vec)),
             )
             self._db.commit()
@@ -400,7 +412,7 @@ class MemoryStore:
     def all_facts(self) -> List[Dict[str, Any]]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT content, created_at, entities, embed_model, embedding FROM facts ORDER BY created_at"
+                "SELECT content, created_at, entities, embed_model, embedding FROM facts ORDER BY created_at, id"
             ).fetchall()
         return [dict(r) for r in rows]
 

@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from sequence_lab import compare  # noqa: E402
 from substrate import ContinuousSubstrate, KIND_SYSTEM  # noqa: E402
 from model_bridge import MemoryPacker, SubstratePromptComposer, TokenCounter  # noqa: E402
 from providers import ProviderError, ProviderSettings  # noqa: E402
@@ -248,7 +249,7 @@ class DesktopSubstrate(ContinuousSubstrate):
         aff.solitude += self.SOLITUDE_RATE * dt
         target_dom = 0.62 - (0.28 * aff.solitude)
         aff.dominance += (target_dom - aff.dominance) * (self.DOMINANCE_RATE * dt)
-        aff.curiosity += (0.004 * math.sin(self.tick_count * 0.02)) * dt
+        self._settle_curiosity(dt)
         aff.clamp()
         for mem in list(self.memories.values()):
             mem.decay(dt, half_life_sec=self.HALF_LIFE)
@@ -264,6 +265,7 @@ class DesktopSubstrate(ContinuousSubstrate):
         aff.solitude = min(1.0, aff.solitude + self.SOLITUDE_RATE * gap)
         target_dom = 0.62 - (0.28 * aff.solitude)
         aff.dominance = target_dom + (aff.dominance - target_dom) * math.exp(-self.DOMINANCE_RATE * gap)
+        self._settle_curiosity(gap)
         aff.clamp()
         for mem in list(self.memories.values()):
             mem.decay(gap, half_life_sec=self.HALF_LIFE)
@@ -420,6 +422,9 @@ class Mind:
         if earlier:
             rules.append("- Lines in [VERIFIED HISTORICAL CONTEXT] marked (you said) only record your own words, "
                          "which may have been wrong: trust what they said.")
+        if facts:
+            rules.append("- For a name or favorite that changed, use the current user message first, "
+                         "then the most recent correction. Older quotes can contain previous values.")
         if thought:
             rules.append("- [QUICK THOUGHT] is your private thinking: let it guide you, never quote it or mention it.")
         return "\n".join([
@@ -488,6 +493,7 @@ class Mind:
             "memory_count": self.engine.total_memories(),
             "memories": view,
             "daydream": dream,
+            "patterns": self.engine.pattern_snapshot(),
             "transcript": [
                 {"role": m["role"], "content": m["content"]} for m in self.transcript
             ],
@@ -1229,6 +1235,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
         mind: Mind = self.server.mind  # type: ignore[attr-defined]
+        if path == "/patterns/compare":
+            if not self._same_origin():
+                self._json({"error": "forbidden"}, 403)
+                return
+            try:
+                if not 0 < int(self.headers.get("Content-Length", 0)) <= 8192:
+                    raise ValueError("Expected two short sequences.")
+                data = self._body()
+                result = compare(data.get("first"), data.get("second"))
+            except ValueError as exc:
+                self._json({"error": str(exc)}, 400)
+                return
+            self._json(result)
+            return
         if path == "/chat":
             self._chat(mind)
             return

@@ -21,6 +21,35 @@ Click below to open and run the fine-tuning / continuous substrate notebook dire
 
 ---
 
+## Patterns on desktop
+
+Open **Patterns** beside **Settings**. Both experiments run locally without a language model. The separate Colab training notebook is unchanged.
+
+### Compare two sequences
+
+Start with the prefilled series and click **Test both rules**. The engine fits each prefix independently, withholds the last observation, and only extrapolates after a match.
+
+| Observations at equally spaced steps | Fitted rule from n = 0 | Held out | Next |
+| --- | --- | --- | --- |
+| 0, 1, 4, 9, 16 | n² | 16 | 25 |
+| 0, 4.905, 19.62, 44.145, 78.48 | 4.905n² | 78.48 | 122.625 |
+
+Change 16 to 17 and run it again. The first rule fails its check, so the panel withholds that forecast and the shared-family label. A match supports one possible pattern. It cannot establish a unique law or a shared physical cause.
+
+Enter 5–64 numbers per series using decimal points and commas or spaces between observations. The local endpoint uses exact fractions to check constant, linear, quadratic and geometric rules. It does not write the series to memory or call a provider. Noisy data may have no exact fit.
+
+### Follow a word association
+
+The background loop considers the last 64 stored user excerpts, including archived ones. It ignores assistant replies, system entries and reflections. Desktop excerpts contain at most the first 160 characters of each completed user turn. The tracker uses a bounded set of English keywords.
+
+A pair needs at least two joint appearances. The cue must appear in the latest excerpt. The tracker compares the target's frequency when the cue appears with its overall frequency, ranking positive associations by the smoothed difference `(joint + 1) / (cue_count + 2) - target_count / sample_size`.
+
+Only a later user excerpt containing the cue can score a hit or miss. After 12 turns without the cue, the question expires unscored. SQLite keeps the open question, recent result and running totals across restarts. These associations stay out of verified facts. The panel displays its guess, so the results can be influenced by seeing it.
+
+Novel vocabulary and missed predictions affect curiosity. Repeated language lowers its target, and idle curiosity returns halfway to 0.5 every five minutes. Fact consolidation preserves wording changes even when embeddings coincide. For simple English declarations like “My favorite color is blue” and “My name is Ada”, the latest recognized value takes precedence in distilled recall. Older conversations remain searchable.
+
+Run the offline regression tests from the repository root with `python -m unittest discover -s tests`.
+
 ## 🌟 Core Architecture
 
 ```
@@ -57,7 +86,7 @@ Click below to open and run the fine-tuning / continuous substrate notebook dire
    - **Solitude Tension:** Gradually accumulates when in isolation; rapidly discharges when genuine connection occurs.
 
 2. **Autonomous Subconscious Daydreaming:**
-   - When external sensory input is quiet, the background worker enters internal consolidation, finding spontaneous cross-resonance between stored memories and synthesizing self-directed reflections.
+   - The background worker looks for recurring word pairs, checks one prediction at a time and falls back to recent high-resonance memories when no trial is open.
 
 3. **Synaptic Memory Decay & Reinforcement:**
    - Memories lose transient activation exponentially ($e^{-\lambda t}$) unless recalled or emotionally re-stimulated.

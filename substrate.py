@@ -21,6 +21,8 @@ from typing import List, Dict, Any, Optional, Callable, Iterable, Tuple
 
 import numpy as np
 
+from patterns import PatternTracker
+
 from memory_store import (  # noqa: F401  (STOPWORDS/keywords re-exported for older callers)
     STOPWORDS, keywords, stem, Embedder, VectorCache, MemoryStore, canon_entity, extract_entities,
     entity_tokens,
@@ -33,7 +35,7 @@ KIND_SYSTEM = "system"
 
 FACT_PROMPT = """Below are raw chat memories between a user and an AI companion. Extract PERMANENT biographical facts about the user: names, relationships, pets, work, projects, deadlines, preferences, goals, places. Ignore small talk, passing moods, and anything the AI said about itself.
 Reply with JSON only, no commentary: {{"facts": [{{"fact": "<one short sentence>", "entities": ["<name or thing>"]}}]}}
-Use at most 5 facts. If there are none, reply {{"facts": []}}.
+For corrections keep only the newest value. Write names and favorites as "User's name is X" or "User's favorite color is X". Use at most 5 facts. If there are none, reply {{"facts": []}}.
 
 MEMORIES:
 {transcript}"""
@@ -72,6 +74,22 @@ def parse_facts(raw: str) -> List[Tuple[str, List[str]]]:
         if line[:1] in "-*•" and len(line) > 4:
             out.append((line.lstrip("-*• ").strip()[:200], []))
     return out[:5]
+
+
+def fact_slot(text: str) -> Optional[str]:
+    """Only replace simple, single-valued declarations, never guesses or negations."""
+    m = re.fullmatch(
+        r"(?:user:\s*)?(?:my|(?:the )?user['’]s) "
+        r"(name|favou?rite [a-z-]+) is ([\w'’ -]{1,60})[.!]?", text.strip(), re.I)
+    if not m or re.search(r"\b(not|no|never|if|or|and|but|maybe|probably)\b", m[2], re.I):
+        return None
+    return m[1].lower().replace("favourite", "favorite")
+
+
+def current_facts(rows):
+    """Newest value per recognized slot. Keep historical rows and raw memories intact."""
+    latest = {fact_slot(row["content"]): row for row in rows}
+    return [row for row in rows if not (key := fact_slot(row["content"])) or latest[key] is row]
 
 
 def heuristic_facts(rows: List[Dict[str, Any]]) -> List[Tuple[str, List[str]]]:
@@ -185,6 +203,7 @@ class ContinuousSubstrate:
         
         # Load existing state if available
         self.load_state()
+        self.patterns = PatternTracker(self.store)
 
     def set_summarizer(self, fn: Optional[Callable[[str], Optional[str]]]):
         """`fn(prompt)` returns model text, or None when the model is unavailable right now."""
@@ -274,6 +293,15 @@ class ContinuousSubstrate:
             self.store.upsert_memory(enclave, vec, self.embedder.name, "hot")
             self.store.link_entities(extract_entities(content), [enclave.id], enclave.created_at)
             self.archive_weakest()
+            if kind == KIND_USER:
+                novelty, missed = self.patterns.observe(enclave.id, content)
+                if novelty is not None:
+                    # New vocabulary and failed expectations increase exploration.
+                    target = 0.25 + 0.65 * novelty
+                    self.affect.curiosity += 0.3 * (target - self.affect.curiosity)
+                    if missed:
+                        self.affect.curiosity += 0.12
+                    self.affect.clamp()
             return enclave
 
     def _promote(self, mem_id: str) -> Optional[MemoryEnclave]:
@@ -380,7 +408,7 @@ class ContinuousSubstrate:
         """Distilled biographical facts closest to the query, with a boost for graph-linked entities."""
         with self._mem_lock:
             self._ensure_index()
-            facts = self.store.all_facts()
+            facts = current_facts(self.store.all_facts())
             if not facts:
                 return []
             q = self.embedder.encode_one(query)
@@ -460,17 +488,25 @@ class ContinuousSubstrate:
         stored: List[str] = []
         with self._mem_lock:
             self._ensure_index()
-            known = [np.frombuffer(f["embedding"], dtype=np.float32) for f in self.store.all_facts()]
-            for text, names in facts:
-                vec = self.embedder.encode_one(text)
-                if any(float(k @ vec) >= 0.92 for k in known):
+            existing = current_facts(self.store.all_facts())
+            slots = {fact_slot(row["content"]): row["content"] for row in existing}
+            # Cosine similarity can approach 1 even when a number or negation changes.
+            # Deduplicate wording only. Within this block the last declaration wins.
+            winners = {fact_slot(t): i for i, (t, _) in enumerate(facts)}
+            rebuild = False
+            for i, (text, names) in enumerate(facts):
+                key = fact_slot(text)
+                if not text or (key and (winners[key] != i or slots.get(key) == text)):
                     continue
+                if key and key in slots:
+                    rebuild = True
+                vec = self.embedder.encode_one(text)
                 entities = dict(extract_entities(text))
                 for name in names:
                     entities.setdefault(canon_entity(name), "named")
                 entities.pop("", None)
-                if self.store.add_fact(text, vec, self.embedder.name, source_ids, list(entities), now):
-                    known.append(vec)
+                if self.store.add_fact(text, vec, self.embedder.name, source_ids, list(entities), now,
+                                       refresh=bool(key)):
                     stored.append(text)
                     self.store.link_entities(entities.items(), source_ids, now)
             self.store.mark_consolidated(source_ids)
@@ -479,7 +515,7 @@ class ContinuousSubstrate:
                     self.memories[mem_id].consolidated = True
 
         if stored:
-            self._refresh_biography(stored)
+            self._refresh_biography(stored, rebuild)
             self.store_memory(
                 "While no one was talking I distilled what I know: " + "; ".join(stored)[:400],
                 self.affect.valence, self.affect.arousal, tags=["reflection"], kind=KIND_DAYDREAM,
@@ -495,10 +531,10 @@ class ContinuousSubstrate:
         self._broadcast(event)
         return event
 
-    def _refresh_biography(self, new_facts: List[str]):
+    def _refresh_biography(self, new_facts: List[str], rebuild: bool = False):
         """Level-2 summary: all distilled facts compressed into one short biography."""
-        current = self.get_biography()
-        facts = [f["content"] for f in self.store.all_facts()][-30:]
+        current = "" if rebuild else self.get_biography()
+        facts = [f["content"] for f in current_facts(self.store.all_facts())][-30:]
         bio = None
         if self.summarizer:
             raw = self._ask(BIO_PROMPT.format(
@@ -506,7 +542,7 @@ class ContinuousSubstrate:
             if raw and raw.strip():
                 bio = " ".join(raw.split())
         if bio is None:
-            bio = (current + " " + " ".join(new_facts)).strip()
+            bio = (current + " " + " ".join(facts if rebuild else new_facts)).strip()
         self.store.set_meta("biography", bio[-1200:])
 
     def _process_inbox(self):
@@ -537,33 +573,42 @@ class ContinuousSubstrate:
         # Solitude slowly rises without external events
         self.affect.solitude += 0.01 * dt
         
-        # Curiosity oscillates slightly based on solitude and arousal
-        drift = 0.02 * math.sin(self.tick_count * 0.15)
-        self.affect.curiosity += drift * dt
+        self._settle_curiosity(dt)
         self.affect.clamp()
 
         # Decay memories over time
         for mem in list(self.memories.values()):
             mem.decay(dt)
 
+    def _settle_curiosity(self, dt: float):
+        # Return halfway to baseline every five minutes, including after sleep.
+        self.affect.curiosity = 0.5 + (self.affect.curiosity - 0.5) * 2 ** (-dt / 300)
+
+    def pattern_snapshot(self):
+        with self._mem_lock:
+            return self.patterns.snapshot()
+
     def _daydream_cycle(self):
-        """
-        When idle/arousal is low, autonomous consolidation occurs.
-        Old memories cross-resonate to form synthetic spontaneous reflections.
-        """
-        if not self.memories:
-            thought = f"Substrate quiescent. Contemplating baseline at tick {self.tick_count}..."
-        else:
-            # Pick top resonant memories
-            active = sorted(self.memories.values(), key=lambda m: m.resonance, reverse=True)[:2]
-            topics = " & ".join([m.content[:35] for m in active])
-            thought = f"Subconscious synthesis [V:{self.affect.valence:+.2f} A:{self.affect.arousal:.2f} S:{self.affect.solitude:.2f}]: Linking ({topics})"
+        """Testable associations stay separate from the model's factual context."""
+        with self._mem_lock:
+            trial = self.patterns.explore()
+            if trial:
+                thought = f"Will “{trial.target}” come up next time you mention “{trial.cue}”?"
+            else:
+                active = sorted((m for m in self.memories.values() if m.kind == KIND_USER),
+                                key=lambda m: m.resonance, reverse=True)[:2]
+                if active:
+                    topics = " & ".join(m.content[:35] for m in active)
+                    thought = f"Linking ({topics})"
+                else:
+                    thought = "Substrate quiescent."
 
         reflection_entry = {
             "type": "autonomous_daydream",
             "tick": self.tick_count,
             "timestamp": time.time(),
             "thought": thought,
+            "trial": asdict(trial) if trial else None,
             "affect": asdict(self.affect)
         }
         self.stream_log.append(reflection_entry)

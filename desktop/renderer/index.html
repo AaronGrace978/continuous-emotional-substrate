@@ -21,6 +21,7 @@
       <b id="dreamText">The chamber is lit. The clock is already running.</b>
     </p>
     <div class="top-actions">
+      <button type="button" id="patternsBtn" aria-haspopup="dialog" aria-controls="patterns">Patterns</button>
       <button type="button" id="settingsBtn" aria-haspopup="dialog" aria-controls="settings">Settings</button>
       <div class="winbtns" id="winbtns">
         <button type="button" data-act="min" aria-label="Minimize">–</button>
@@ -86,6 +87,35 @@
       <div class="slips" id="memories"></div>
     </aside>
   </main>
+
+  <dialog id="patterns" class="settings" aria-labelledby="patternTitle">
+    <form method="dialog">
+      <header>
+        <div>
+          <p class="kicker">Local experiments</p>
+          <h2 id="patternTitle">Patterns</h2>
+        </div>
+        <button id="patternsClose" aria-label="Close patterns">×</button>
+      </header>
+      <p class="kicker">Compare two sequences</p>
+      <p class="settings-lead">Enter 5–64 evenly spaced observations. ChronoSoul fits a rule starting at n = 0, then checks the final value separately.</p>
+      <div class="settings-fields">
+        <label>Series A<input id="seriesA" maxlength="1024" value="0, 1, 4, 9, 16"></label>
+        <label>Series B<input id="seriesB" maxlength="1024" value="0, 4.905, 19.62, 44.145, 78.48"></label>
+      </div>
+      <button type="button" id="compareBtn">Test both rules</button>
+      <output id="comparison" class="settings-lead" aria-live="polite"></output>
+      <section class="prediction">
+        <p class="kicker">Word association</p>
+        <h3 id="patternQuestion"></h3>
+        <p class="settings-lead" id="patternEvidence"></p>
+      </section>
+      <p class="kicker">Results</p>
+      <strong id="patternScore"></strong>
+      <p class="settings-lead" id="patternLast"></p>
+      <p class="settings-lead">Only your stored message excerpts count. A hit means both words appeared together again. Predictions stay out of your biography.</p>
+    </form>
+  </dialog>
 
   <dialog id="settings" class="settings" aria-labelledby="settingsTitle">
     <form id="settingsForm">
