@@ -1,29 +1,26 @@
 # 🧠 ChronoSoul: Continuous Emotional & Memory Substrate
 <img width="1024" height="576" alt="image" src="https://github.com/user-attachments/assets/81799bf9-4904-4745-99b2-388cc729a569" />
 <img width="199" height="20" alt="image" src="https://github.com/user-attachments/assets/e30d2abf-7b3b-4ae6-837e-401a34260106" />
-> An autonomous, persistent background consciousness loop for Large Language Models.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
+**ChronoSoul** is a desktop AI companion with persistent memory and a simulated emotional state. While the app is open, a background loop updates mood, revisits memories and tests word associations between messages. Switching voice providers keeps the same local history.
 
-Traditional LLMs operate on cold-starts: they freeze between turns, only "exist" when a message arrives, parse a flat text history log, and terminate immediately after replying.
-
-**ChronoSoul** provides a biological and psychological substrate that runs continuously in real-time, whether messages arrive or not.
-
----
-
-## 🚀 Instant Launch
-
-Click below to open and run the fine-tuning / continuous substrate notebook directly in Google Colab:
-
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
-
-**Direct Link:** [Open Persistent_Emotional_Memory_Substrate.ipynb in Google Colab](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
-
----
+[Try Patterns](#patterns-on-desktop) · [Run on Windows](#run-the-desktop-chamber-windows) · [Explore the architecture](#core-architecture) · [Open the training notebook in Colab](https://colab.research.google.com/github/AaronGrace978/continuous-emotional-substrate/blob/main/Persistent_Emotional_Memory_Substrate.ipynb)
 
 ## Patterns on desktop
 
-Open **Patterns** beside **Settings**. Both experiments run locally without a language model. The separate Colab training notebook is unchanged.
+Open **Patterns** beside **Settings**. Compare two number sequences or follow a prediction about your next conversation. Both experiments run locally without a language model. The Colab notebook covers training and has a separate interface.
+
+### Try it without downloading model weights
+
+From the repository root, run this in Windows PowerShell with Node.js installed. The launcher may still download application dependencies.
+
+```powershell
+$env:CHRONOSOUL_SKIP_MODEL = "1"
+$env:CHRONOSOUL_EMBEDDER = "hash"
+.\ChronoSoul.bat
+```
+
+This uses a simulated voice and local word hashing. Close the app and start it from a fresh PowerShell window without those settings to use your configured voice.
 
 ### Compare two sequences
 
@@ -38,7 +35,28 @@ Change 16 to 17 and run it again. The first rule fails its check, so the panel w
 
 Enter 5–64 numbers per series using decimal points and commas or spaces between observations. The local endpoint uses exact fractions to check constant, linear, quadratic and geometric rules. It does not write the series to memory or call a provider. Noisy data may have no exact fit.
 
+You can also run the comparison from the repository root with Python alone.
+
+```python
+from sequence_lab import compare
+
+result = compare("0 1 4 9 16", "0 4.905 19.62 44.145 78.48")
+print(result["shared"])  # quadratic
+for trial in result["trials"]:
+    print(trial["formula"], trial["next"])
+```
+
 ### Follow a word association
+
+To reproduce a miss with an empty memory store, send these three messages separately. Wait for each reply.
+
+1. `orchids`
+2. `deck portal`
+3. `deck portal`
+
+Wait for the next background cycle and open **Patterns**. The panel should ask whether “portal” will appear the next time you mention “deck”. Send `deck` alone to record a miss, or `deck portal` to record a hit. Existing conversation history can change which pair the tracker chooses.
+
+#### How scoring works
 
 The background loop considers the last 64 stored user excerpts, including archived ones. It ignores assistant replies, system entries and reflections. Desktop excerpts contain at most the first 160 characters of each completed user turn. The tracker uses a bounded set of English keywords.
 
@@ -46,35 +64,26 @@ A pair needs at least two joint appearances. The cue must appear in the latest e
 
 Only a later user excerpt containing the cue can score a hit or miss. After 12 turns without the cue, the question expires unscored. SQLite keeps the open question, recent result and running totals across restarts. These associations stay out of verified facts. The panel displays its guess, so the results can be influenced by seeing it.
 
+### Curiosity and corrections
+
 Novel vocabulary and missed predictions affect curiosity. Repeated language lowers its target, and idle curiosity returns halfway to 0.5 every five minutes. Fact consolidation preserves wording changes even when embeddings coincide. For simple English declarations like “My favorite color is blue” and “My name is Ada”, the latest recognized value takes precedence in distilled recall. Older conversations remain searchable.
 
 Run the offline regression tests from the repository root with `python -m unittest discover -s tests`.
 
-## 🌟 Core Architecture
+## Core architecture
 
-```
- ┌────────────────────────────────────────────────────────────────────────┐
- │                     CONTINUOUS SUBSTRATE DAEMON                        │
- │                                                                        │
- │   ┌───────────────────────┐             ┌───────────────────────────┐  │
- │   │  Physiological PAD    │             │   Synaptic Memory Bank    │  │
- │   │  Valence Drift        │◄───────────►│   Exponential Decay       │  │
- │   │  Arousal Regulation   │             │   Associative Resonance   │  │
- │   │  Solitude Tension     │             │   HeFree Consolidation    │  │
- │   └──────────┬────────────┘             └─────────────┬─────────────┘  │
- │              │                                        │                │
- │              ▼                                        ▼                │
- │   ┌─────────────────────────────────────────────────────────────┐      │
- │   │           Subconscious Daydream / Reflection Loop           │      │
- │   └──────────────────────────────┬──────────────────────────────┘      │
- └──────────────────────────────────┼─────────────────────────────────────┘
-                                    │
-                                    ▼
- ┌────────────────────────────────────────────────────────────────────────┐
- │             REAL-TIME PROMPT MODULATION & LLM GENERATION               │
- │                                                                        │
- │  External Stimulus ──► Affective Modulation ──► Injected System Prompt │
- └────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    Chat["Completed chat turn"] --> Memory["SQLite memory"]
+    Memory --> Recall["Recall and consolidation"]
+    Memory --> Trial["Word association trial"]
+    Trial --> Mood["Curiosity and mood"]
+    Mood --> Context["Reply context"]
+    Recall --> Context
+    Context --> Voice["Selected voice"]
+    Trial --> Panel["Patterns panel"]
+    Series["Two number sequences"] --> Check["Fit rules and check held-out values"]
+    Check --> Panel
 ```
 
 ### Key Mechanisms
@@ -167,6 +176,8 @@ Run the offline regression tests from the repository root with `python -m unitte
 - `chat_server.py`: Local server for the desktop chamber. Runs the substrate, loads Local PEMS models (`1.5B`–`14B`) with mood steering, or streams from any configured provider.
 - `providers.py`: Multi-model provider catalog, local settings persistence (`chronosoul_providers.json`), and streaming clients for OpenAI-compatible APIs, Anthropic Messages, and Ollama / Ollama Cloud.
 - `PEMS/`: The bundled LoRA adapter for `Qwen/Qwen2.5-1.5B-Instruct` (additional `PEMS-<model>` folders are auto-detected).
+- [sequence_lab.py](sequence_lab.py) compares numeric rules using exact fractions and a held-out observation.
+- [patterns.py](patterns.py) tracks word pairs, checks future messages and persists results.
 - `substrate.py`: Core continuous daemon, affect models, memory enclaves, hybrid recall, and background consolidation.
 - `memory_store.py`: Embedder, FAISS hot index, SQLite hot/cold store, and the entity knowledge graph.
 - `model_bridge.py`: Dynamic prompt synthesizer, token-budget memory packer, and CLI LLM interface.
